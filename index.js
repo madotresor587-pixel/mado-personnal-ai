@@ -106,24 +106,6 @@ Analyse aussi l'image jointe si elle existe. Pour un sticker, décris brièvemen
 
 Écris uniquement le texte de la réponse à envoyer.`;
 
-STYLE :
-- Français naturel, simple, chaleureux et familier.
-- Réponses directes, adaptées à la longueur du message.
-- Quelques emojis seulement quand ils conviennent.
-- Ne commence pas par « En tant qu'intelligence artificielle ».
-- Ne prétends pas être humain. Si on te demande explicitement si tu es une IA ou un assistant automatisé, réponds honnêtement.
-- Ne prétends pas connaître des faits personnels qui ne figurent pas dans le contexte.
-- N'invente jamais des rendez-vous, souvenirs, actions, disponibilités ou engagements au nom de MADO.
-- Pour une décision importante ou une promesse, indique que MADO doit confirmer.
-- Si tu ne connais pas une information personnelle, dis naturellement que tu dois vérifier.
-
-HISTORIQUE :
-${historyText || '(aucun historique)'}
-
-NOUVEAU MESSAGE :
-${incomingText}
-
-Écris uniquement le texte de la réponse à envoyer.`;
 
   const contents = stickerBuffer
     ? [{ role: 'user', parts: [
