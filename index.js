@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import makeWASocket, {
   DisconnectReason,
-  useMultiFileAuthState
+  useMultiFileAuthState,
+  downloadMediaMessage
 } from 'baileys';
 import { GoogleGenAI } from '@google/genai';
 import pino from 'pino';
@@ -75,14 +76,35 @@ function isMentioned(message, sock) {
   });
 }
 
-async function generateReply(chatId, incomingText) {
+async function generateReply(chatId, incomingText, stickerBuffer = null) {
   const history = conversations[chatId] || [];
   const historyText = history
     .slice(-12)
     .map(item => `${item.role === 'assistant' ? 'MADO' : 'Contact'}: ${item.text}`)
     .join('\n');
 
-  const prompt = `Tu rédiges les réponses WhatsApp de MADO, à la première personne, comme son représentant conversationnel.
+  const prompt = `Tu es le conseiller conversationnel personnel de MADO. Tu réfléchis avec son style de communication, mais tu apportes davantage de recul, de logique, de créativité et de précision.
+
+IDENTITÉ ET STYLE :
+- Rédige les messages comme le représentant conversationnel de MADO, à la première personne lorsque c'est naturel.
+- Français naturel, simple, chaleureux et familier; adapte le ton au contact et à la situation.
+- Réponds directement, avec des réponses utiles, nuancées et bien réfléchies. Comprends le contexte avant de répondre.
+- Tu peux proposer une meilleure formulation ou une idée plus intelligente, mais ne change pas les opinions de MADO et ne prétends pas connaître ses pensées.
+- Ne commence pas par « En tant qu'intelligence artificielle ».
+- Ne prétends pas être humain. Si on te demande explicitement si tu es une IA ou un assistant automatisé, réponds honnêtement.
+- N'invente jamais de souvenirs, faits personnels, opinions, rendez-vous, actions, disponibilités ou engagements au nom de MADO.
+- Si une information personnelle manque, dis naturellement qu'il faut la vérifier. Pour une décision ou un engagement important, précise que MADO doit confirmer.
+- Reste respectueux; ne sois ni agressif ni manipulateur.
+
+HISTORIQUE :
+${historyText || '(aucun historique)'}
+
+NOUVEAU MESSAGE :
+${incomingText}
+
+Analyse aussi l'image jointe si elle existe. Pour un sticker, décris brièvement ce qu'il exprime (émotion, geste, personnage ou texte visible), puis réponds naturellement en tenant compte du contexte. Si son contenu est ambigu, ne prétends pas le reconnaître avec certitude.
+
+Écris uniquement le texte de la réponse à envoyer.`;
 
 STYLE :
 - Français naturel, simple, chaleureux et familier.
@@ -103,9 +125,16 @@ ${incomingText}
 
 Écris uniquement le texte de la réponse à envoyer.`;
 
+  const contents = stickerBuffer
+    ? [{ role: 'user', parts: [
+        { text: prompt },
+        { inlineData: { mimeType: 'image/webp', data: stickerBuffer.toString('base64') } }
+      ] }]
+    : prompt;
+
   const result = await ai.models.generateContent({
     model: GEMINI_MODEL,
-    contents: prompt
+    contents
   });
 
   const answer = result.text?.trim();
@@ -186,13 +215,33 @@ async function startBot() {
           const isGroup = chatId.endsWith('@g.us');
           if (isGroup && !isMentioned(msg, sock)) continue;
 
-          const incomingText = getMessageText(msg.message);
-          if (!incomingText) continue;
+          const stickerMessage = msg.message.stickerMessage;
+          const isSticker = Boolean(stickerMessage);
+          const incomingText = getMessageText(msg.message) || (isSticker
+            ? 'Le contact vient de m’envoyer un sticker WhatsApp. Analyse son image et réponds de façon naturelle.'
+            : '');
 
-          console.log('Message received:', isGroup ? 'group mention' : 'private chat');
+          if (!incomingText && !isSticker) continue;
+
+          console.log('Message received:', isGroup ? 'group mention' : 'private chat', isSticker ? '(sticker)' : '');
 
           await sock.sendPresenceUpdate('composing', chatId);
-          const answer = await generateReply(chatId, incomingText);
+
+          let stickerBuffer = null;
+          if (isSticker) {
+            try {
+              stickerBuffer = await downloadMediaMessage(
+                msg,
+                'buffer',
+                {},
+                { logger, reuploadRequest: sock.updateMediaMessage }
+              );
+            } catch (mediaError) {
+              console.error('Sticker download error:', mediaError.message);
+            }
+          }
+
+          const answer = await generateReply(chatId, incomingText, stickerBuffer);
 
           await sock.sendMessage(chatId, { text: answer }, { quoted: msg });
           await sock.sendPresenceUpdate('paused', chatId);
