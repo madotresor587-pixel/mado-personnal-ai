@@ -21,7 +21,7 @@ Assistant conversationnel WhatsApp basé sur Baileys et Google Gemini.
 ## Configuration locale
 
 1. Clonez le dépôt.
-2. Installez les dépendances avec `npm ci`.
+2. Installez les dépendances avec `npm install`.
 3. Copiez `.env.example` vers `.env`.
 4. Renseignez `GEMINI_API_KEY` et `PAIRING_NUMBER` dans `.env`.
 5. Lancez `npm start`.
