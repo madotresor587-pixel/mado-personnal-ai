@@ -13,6 +13,7 @@ const BOT_NAME = process.env.BOT_NAME || 'MADO PERSONAL AI';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const SESSION_DIR = process.env.SESSION_DIR || './session';
 const DATA_FILE = process.env.DATA_FILE || './data/conversations.json';
+const ASSISTANT_STATE_FILE = process.env.ASSISTANT_STATE_FILE || './data/assistant-state.json';
 const PHONE_NUMBER = (process.env.PAIRING_NUMBER || '').replace(/\D/g, '');
 
 if (!process.env.GEMINI_API_KEY) {
@@ -40,6 +41,24 @@ function loadConversations() {
 }
 
 let conversations = loadConversations();
+
+function loadAssistantState() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(ASSISTANT_STATE_FILE, 'utf8'));
+    return saved.enabled !== false;
+  } catch {
+    return true;
+  }
+}
+
+let assistantEnabled = loadAssistantState();
+
+function saveAssistantState() {
+  fs.mkdirSync(path.dirname(ASSISTANT_STATE_FILE), { recursive: true });
+  const temporaryFile = ASSISTANT_STATE_FILE + '.tmp';
+  fs.writeFileSync(temporaryFile, JSON.stringify({ enabled: assistantEnabled }, null, 2));
+  fs.renameSync(temporaryFile, ASSISTANT_STATE_FILE);
+}
 
 function saveConversations() {
   const temporaryFile = DATA_FILE + '.tmp';
@@ -189,12 +208,33 @@ async function startBot() {
 
       for (const msg of messages) {
         try {
-          if (!msg.message || msg.key.fromMe) continue;
+          if (!msg.message) continue;
 
           const chatId = msg.key.remoteJid;
           if (!chatId || chatId === 'status@broadcast' || chatId.endsWith('@broadcast')) continue;
 
           const isGroup = chatId.endsWith('@g.us');
+          const messageText = getMessageText(msg.message);
+          const chatNumber = chatId.split('@')[0].replace(/\\D/g, '');
+          const ownNumber = (sock.user?.id || '').split('@')[0].split(':')[0].replace(/\\D/g, '');
+          const isOwnerChat = !isGroup && (chatNumber === PHONE_NUMBER || chatNumber === ownNumber);
+          const isAssistantToggle = isOwnerChat && messageText.toLowerCase() === '.assistant';
+
+          if (msg.key.fromMe && !isAssistantToggle) continue;
+
+          if (isAssistantToggle) {
+            assistantEnabled = !assistantEnabled;
+            saveAssistantState();
+            console.log('Assistant mode:', assistantEnabled ? 'ACTIVE' : 'PAUSED');
+            await sock.sendMessage(chatId, {
+              text: assistantEnabled
+                ? '✅ MADO PERSONAL AI est maintenant ACTIVÉ. Je reprends les réponses automatiques.'
+                : '⏸️ MADO PERSONAL AI est maintenant EN PAUSE. La connexion WhatsApp reste active.'
+            });
+            continue;
+          }
+
+          if (!assistantEnabled) continue;
           if (isGroup && !isMentioned(msg, sock)) continue;
 
           const stickerMessage = msg.message.stickerMessage;
