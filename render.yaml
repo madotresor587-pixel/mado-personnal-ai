@@ -1,0 +1,26 @@
+services:
+  - type: worker
+    name: mado-personal-ai
+    runtime: node
+    plan: starter
+    buildCommand: npm ci
+    startCommand: npm start
+    disk:
+      name: mado-personal-ai-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: SESSION_DIR
+        value: /var/data/session
+      - key: DATA_FILE
+        value: /var/data/conversations.json
+      - key: BOT_NAME
+        value: MADO PERSONAL AI
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: PAIRING_NUMBER
+        sync: false
